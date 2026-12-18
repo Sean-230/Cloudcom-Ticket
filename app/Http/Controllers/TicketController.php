@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Mail\TicketConfirmationMail;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -75,6 +76,18 @@ class TicketController extends Controller
             'created_at' => now()->format('d M Y, H:i') . ' WIB',
         ];
 
+        try {
+            $booked = $this->reserveTickets($request->session()->get('sb_user')['id'], $ticketData);
+        } catch (\Throwable $e) {
+            Log::error('Supabase booking failed: ' . $e->getMessage());
+
+            return back()->withInput()->withErrors(['quantity' => 'Pesanan belum bisa diproses. Silakan coba lagi.']);
+        }
+
+        if (! $booked) {
+            return back()->withInput()->withErrors(['quantity' => 'Kuota ' . $category['name'] . ' tidak mencukupi untuk ' . $validated['quantity'] . ' tiket.']);
+        }
+
         // Send confirmation email
         try {
             Mail::to($validated['email'])->send(new TicketConfirmationMail($ticketData));
@@ -88,6 +101,27 @@ class TicketController extends Controller
 
             return back()->with('warning', 'Pemesanan berhasil dicatat (No. Pesanan: #' . $orderId . '), namun pengiriman email konfirmasi mengalami kendala teknis: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Atomically check quota and save the order in Supabase; Realtime pushes the count to open pages.
+     * Returns false when the quota is exhausted, throws when the order could not be saved.
+     */
+    private function reserveTickets(string $userId, array $order): bool
+    {
+        $cfg = config('services.supabase');
+
+        return Http::withHeaders(['apikey' => $cfg['service_key']])
+            ->withToken($cfg['service_key'])
+            ->timeout(15)
+            ->post($cfg['url'] . '/rest/v1/rpc/book_tickets', [
+                'p_order_id' => $order['order_id'],
+                'p_category' => $order['ticket_category'],
+                'p_qty' => $order['quantity'],
+                'p_quota' => $cfg['quotas'][$order['ticket_category']],
+                'p_user_id' => $userId,
+                'p_details' => $order,
+            ])->throw()->json() === true;
     }
 
     /**

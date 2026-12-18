@@ -28,6 +28,14 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'supabase' => [
+        'url' => env('SUPABASE_URL'),
+        'anon_key' => env('SUPABASE_ANON_KEY'),
+        'service_key' => env('SUPABASE_SERVICE_ROLE_KEY'),
+        // shortcut: quotas are placeholders in config, move to a DB table when they must be edited without a deploy
+        'quotas' => ['VIP' => 100, 'FESTIVAL_A' => 500, 'CAT_1' => 300, 'CAT_2' => 400],
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
