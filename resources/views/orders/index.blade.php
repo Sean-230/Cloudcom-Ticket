@@ -42,7 +42,13 @@
             import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
             createClient(@json(config('services.supabase.url')), @json(config('services.supabase.anon_key')))
                 .channel('ticket_orders')
-                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ticket_orders' }, () => location.reload())
+                .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ticket_orders' }, async () => {
+                    // Swap only the content; a redirect means the session ended, so leave the page as is.
+                    const res = await fetch(location.href);
+                    if (!res.ok || res.redirected) return;
+                    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+                    document.querySelector('main').replaceWith(doc.querySelector('main'));
+                })
                 .subscribe();
         </script>
     @endif
